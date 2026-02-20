@@ -67,6 +67,45 @@ tools:
     backend: mcp-flexgrid-docs
     parameters: {}
 
+  - name: search_code
+    description: >
+      Hledá v C# zdrojovém kódu FlexGrid — entity, endpointy, DbContexty,
+      Public API interfaces. Kolekce flexgrid_api naplněná skriptem export-api.py.
+    backend: mcp-flexgrid-docs
+    parameters:
+      query:
+        type: string
+        required: true
+        description: "Co hledáš (např. 'ProductionOrder properties', 'attendance endpoint')."
+      code_type:
+        type: string
+        required: false
+        description: "Volitelný filtr typu kódu."
+        enum: [entity, endpoints, dbcontext, public-api]
+      top_k:
+        type: integer
+        required: false
+        default: 5
+        description: "Počet výsledků (1–20)."
+
+  - name: generate_module_doc
+    description: >
+      Vygeneruje (nebo zaktualizuje) dokumentaci pro FlexGrid modul pomocí Claude API.
+      Načte entity a endpointy z flexgrid_api, existující docs z flexgrid_docs
+      a syntetizuje kompletní Markdown dokument. Volitelně uloží do souboru.
+    backend: mcp-flexgrid-docs
+    parameters:
+      module:
+        type: string
+        required: true
+        description: "Název modulu."
+        enum: [Core, HR, Attendance, Orders, Stations, Scheduling,
+               Inventory, Reporting, Insight, Scripting, IoT]
+      save_path:
+        type: string
+        required: false
+        description: "Nepovinná cesta, kam uložit výsledný Markdown (např. /path/to/docs/modules/HR.md)."
+
   # ── mcp-flexgrid-runtime ──────────────────────────────────────────────────
 
   - name: get_production_orders

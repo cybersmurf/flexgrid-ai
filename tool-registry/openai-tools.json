@@ -1,0 +1,314 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "search_docs",
+      "description": "Hledá v dokumentaci FlexGrid MES pomocí sémantického vyhledávání (RAG). Vrátí nejrelevantnější sekce z docs/modules/, docs/ADR/, API reference a CLAUDE.md.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Co hledáš — popis problému, funkce nebo konceptu."
+          },
+          "module": {
+            "type": "string",
+            "description": "Volitelný filtr modulu.",
+            "enum": [
+              "Core",
+              "HR",
+              "Attendance",
+              "Orders",
+              "Stations",
+              "Scheduling",
+              "Inventory",
+              "Reporting",
+              "Insight",
+              "Scripting",
+              "IoT"
+            ]
+          },
+          "top_k": {
+            "type": "integer",
+            "description": "Počet výsledků (1–20).",
+            "default": 5
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_module_doc",
+      "description": "Vrátí kompletní dokumentaci pro konkrétní FlexGrid modul (domain model, features, API, testing, aktuální stav).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "type": "string",
+            "description": "Název modulu.",
+            "enum": [
+              "Core",
+              "HR",
+              "Attendance",
+              "Orders",
+              "Stations",
+              "Scheduling",
+              "Inventory",
+              "Reporting",
+              "Insight",
+              "Scripting",
+              "IoT"
+            ]
+          }
+        },
+        "required": [
+          "module"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "search_patterns",
+      "description": "Hledá best practices, architektonické vzory a konvence ve FlexGrid. Zaměřuje se na guide, API reference a ADR dokumenty.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Co hledáš (např. 'plugin DbContext', 'entity hooks', 'testing')."
+          },
+          "topic": {
+            "type": "string",
+            "description": "Volitelný filtr tématu.",
+            "enum": [
+              "entity",
+              "api",
+              "testing",
+              "plugin",
+              "hooks",
+              "scripting",
+              "ui"
+            ]
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_modules",
+      "description": "Vypíše dostupné FlexGrid moduly a počty dokumentačních chunků v Chroma. Užitečné pro ověření, že kolekce je naplněná.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "search_code",
+      "description": "Hledá v C# zdrojovém kódu FlexGrid — entity, endpointy, DbContexty, Public API interfaces. Kolekce flexgrid_api naplněná skriptem export-api.py.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Co hledáš (např. 'ProductionOrder properties', 'attendance endpoint')."
+          },
+          "code_type": {
+            "type": "string",
+            "description": "Volitelný filtr typu kódu.",
+            "enum": [
+              "entity",
+              "endpoints",
+              "dbcontext",
+              "public-api"
+            ]
+          },
+          "top_k": {
+            "type": "integer",
+            "description": "Počet výsledků (1–20).",
+            "default": 5
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "generate_module_doc",
+      "description": "Vygeneruje (nebo zaktualizuje) dokumentaci pro FlexGrid modul pomocí Claude API. Načte entity a endpointy z flexgrid_api, existující docs z flexgrid_docs a syntetizuje kompletní Markdown dokument. Volitelně uloží do souboru.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "type": "string",
+            "description": "Název modulu.",
+            "enum": [
+              "Core",
+              "HR",
+              "Attendance",
+              "Orders",
+              "Stations",
+              "Scheduling",
+              "Inventory",
+              "Reporting",
+              "Insight",
+              "Scripting",
+              "IoT"
+            ]
+          },
+          "save_path": {
+            "type": "string",
+            "description": "Nepovinná cesta, kam uložit výsledný Markdown (např. /path/to/docs/modules/HR.md)."
+          }
+        },
+        "required": [
+          "module"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_production_orders",
+      "description": "Vrátí výrobní zakázky z FlexGrid dle filtru stavu nebo urgentnosti.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "Planned",
+              "Released",
+              "InProgress",
+              "Completed",
+              "Closed",
+              "Cancelled"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "default": 20
+          },
+          "urgent_only": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_attendance_summary",
+      "description": "Vrátí denní přehled docházky — přítomní/nepřítomní, odpracované hodiny, míra přítomnosti.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "target_date": {
+            "type": "string",
+            "description": "ISO date YYYY-MM-DD (výchozí: dnes)"
+          },
+          "work_center_id": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_oee",
+      "description": "Vrátí OEE metriky. Bez work_center_id = aktuální snapshot všech pracovišť. S work_center_id = trend za zvolené období.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "work_center_id": {
+            "type": "string"
+          },
+          "from_date": {
+            "type": "string",
+            "description": "ISO date (výchozí: posledních 7 dní)"
+          },
+          "to_date": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_operation_queue",
+      "description": "Vrátí frontu naplánovaných operací z plánovací tabule.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "work_center_id": {
+            "type": "string"
+          },
+          "from_date": {
+            "type": "string"
+          },
+          "to_date": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 30
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_production_summary",
+      "description": "Vrátí kompletní výrobní přehled za období (zakázky, OEE, prostoje, zmetky).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "from_date": {
+            "type": "string"
+          },
+          "to_date": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "check_api_connection",
+      "description": "Ověří připojení k FlexGrid API. Diagnostický nástroj.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  }
+]

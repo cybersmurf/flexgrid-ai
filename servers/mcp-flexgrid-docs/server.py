@@ -358,6 +358,131 @@ def search_code(
 
 
 # ---------------------------------------------------------------------------
+# Nástroj: generování dokumentace modulu pomocí LLM
+# ---------------------------------------------------------------------------
+
+@mcp.tool()
+def generate_module_doc(
+    module: str,
+    save_path: Optional[str] = None,
+) -> str:
+    """
+    Vygeneruje (nebo zaktualizuje) dokumentaci pro FlexGrid modul pomocí Claude API.
+
+    Postup:
+      1. Načte entity, endpointy a DbContext z kolekce flexgrid_api.
+      2. Načte existující dokumentaci z kolekce flexgrid_docs.
+      3. Zavolá Claude API pro syntézu uceleného Markdown dokumentu.
+      4. Vrátí vygenerovaný Markdown (+ volitelně uloží do souboru).
+
+    Args:
+        module:    Název modulu — Core | HR | Attendance | Orders | Stations |
+                   Scheduling | Inventory | Reporting | Insight | Scripting | IoT
+        save_path: Nepovinná cesta, kam uložit výsledný Markdown
+                   (např. /path/to/docs/modules/HR.md).
+                   Pokud není zadáno, dokument se jen vrátí.
+    """
+    import anthropic as _anthropic
+
+    normalized = module.upper()
+    if normalized not in VALID_MODULES:
+        return (
+            f"Neznámý modul '{module}'. "
+            f"Platné hodnoty: {', '.join(sorted(VALID_MODULES))}"
+        )
+
+    # ── 1. Kód z flexgrid_api ──────────────────────────────────────────────
+    api_col = get_api_collection()
+    code_sections: list[str] = []
+
+    if api_col is not None:
+        try:
+            code_results = api_col.query(
+                query_texts=[f"{normalized} module entities endpoints"],
+                n_results=15,
+                include=["documents", "metadatas"],
+            )
+            for doc, meta in zip(code_results["documents"][0], code_results["metadatas"][0]):
+                label = f"[{meta.get('type','?').upper()}] {meta.get('name','?')} ({meta.get('path','')})"
+                code_sections.append(f"```\n// {label}\n{doc}\n```")
+        except Exception as e:
+            log.warning("Chyba při načítání kódu pro %s: %s", normalized, e)
+
+    # ── 2. Existující dokumentace z flexgrid_docs ──────────────────────────
+    doc_col = get_collection()
+    existing_sections: list[str] = []
+
+    try:
+        doc_results = doc_col.get(
+            where={"module": normalized},
+            include=["documents", "metadatas"],
+        )
+        pairs = sorted(
+            zip(doc_results["documents"], doc_results["metadatas"]),
+            key=lambda p: p[1].get("section", ""),
+        )
+        for doc, meta in pairs:
+            existing_sections.append(f"### {meta.get('section', '')}\n{doc}")
+    except Exception as e:
+        log.warning("Chyba při načítání docs pro %s: %s", normalized, e)
+
+    if not code_sections and not existing_sections:
+        return (
+            f"Nenalezena žádná data pro modul '{normalized}'. "
+            "Spusť export-docs.py a export-api.py pro naplnění Chroma."
+        )
+
+    # ── 3. Sestavení promptu ───────────────────────────────────────────────
+    code_block = "\n\n".join(code_sections) if code_sections else "(žádná data z kódu)"
+    docs_block = "\n\n".join(existing_sections) if existing_sections else "(žádná existující dokumentace)"
+
+    system_prompt = (
+        "Jsi technický spisovatel specializovaný na FlexGrid MES. "
+        "Píšeš přesnou, strukturovanou dokumentaci ve formátu Markdown. "
+        "Výstup musí začínat nadpisem # a obsahovat sekce: "
+        "Přehled, Doménový model (entity a jejich klíčové vlastnosti), "
+        "API endpointy, Integrace a závislosti, Aktuální stav. "
+        "Piš česky, technicky přesně a stručně."
+    )
+
+    user_prompt = (
+        f"Vygeneruj kompletní dokumentaci pro modul **{normalized}** systému FlexGrid MES.\n\n"
+        f"## Zdrojový kód (entity, endpointy, DbContext)\n\n{code_block}\n\n"
+        f"## Existující dokumentace (referenční materiál)\n\n{docs_block}\n\n"
+        "Syntetizuj vše do jednoho uceleného Markdown dokumentu. "
+        "Pokud existující dokumentace obsahuje informace, které v kódu nejsou, zachovej je. "
+        "Oprav případné nesrovnalosti podle kódu."
+    )
+
+    # ── 4. Volání Claude API ───────────────────────────────────────────────
+    try:
+        client = _anthropic.Anthropic()
+        response = client.messages.create(
+            model="claude-sonnet-4-6",
+            max_tokens=4096,
+            messages=[{"role": "user", "content": user_prompt}],
+            system=system_prompt,
+        )
+        generated = response.content[0].text
+    except Exception as e:
+        return f"Chyba při volání Claude API: {e}"
+
+    # ── 5. Volitelné uložení ───────────────────────────────────────────────
+    if save_path:
+        try:
+            import pathlib
+            pathlib.Path(save_path).parent.mkdir(parents=True, exist_ok=True)
+            pathlib.Path(save_path).write_text(generated, encoding="utf-8")
+            footer = f"\n\n---\n*Dokument uložen: `{save_path}`*"
+        except Exception as e:
+            footer = f"\n\n---\n*Varování: nepodařilo se uložit do `{save_path}`: {e}*"
+    else:
+        footer = ""
+
+    return generated + footer
+
+
+# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 
