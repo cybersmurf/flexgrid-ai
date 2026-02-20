@@ -1,0 +1,102 @@
+# FlexGrid AI Tool Registry
+#
+# Jedna definice nástrojů — generuje schémata pro OpenAI, Gemini a MCP.
+# Viz scripts/gen-openai-tools.py a scripts/gen-gemini-tools.py
+
+version: "1.0"
+
+tools:
+  # ── mcp-flexgrid-docs ──────────────────────────────────────────────────────
+
+  - name: search_docs
+    description: >
+      Hledá v dokumentaci FlexGrid MES pomocí sémantického vyhledávání (RAG).
+      Vrátí nejrelevantnější sekce z docs/modules/, docs/ADR/, API reference
+      a CLAUDE.md.
+    backend: mcp-flexgrid-docs
+    parameters:
+      query:
+        type: string
+        required: true
+        description: "Co hledáš — popis problému, funkce nebo konceptu."
+      module:
+        type: string
+        required: false
+        description: "Volitelný filtr modulu."
+        enum: [Core, HR, Attendance, Orders, Stations, Scheduling,
+               Inventory, Reporting, Insight, Scripting, IoT]
+      top_k:
+        type: integer
+        required: false
+        default: 5
+        description: "Počet výsledků (1–20)."
+
+  - name: get_module_doc
+    description: >
+      Vrátí kompletní dokumentaci pro konkrétní FlexGrid modul (domain model,
+      features, API, testing, aktuální stav).
+    backend: mcp-flexgrid-docs
+    parameters:
+      module:
+        type: string
+        required: true
+        description: "Název modulu."
+        enum: [Core, HR, Attendance, Orders, Stations, Scheduling,
+               Inventory, Reporting, Insight, Scripting, IoT]
+
+  - name: search_patterns
+    description: >
+      Hledá best practices, architektonické vzory a konvence ve FlexGrid.
+      Zaměřuje se na guide, API reference a ADR dokumenty.
+    backend: mcp-flexgrid-docs
+    parameters:
+      query:
+        type: string
+        required: true
+        description: "Co hledáš (např. 'plugin DbContext', 'entity hooks', 'testing')."
+      topic:
+        type: string
+        required: false
+        description: "Volitelný filtr tématu."
+        enum: [entity, api, testing, plugin, hooks, scripting, ui]
+
+  - name: list_modules
+    description: >
+      Vypíše dostupné FlexGrid moduly a počty dokumentačních chunků v Chroma.
+      Užitečné pro ověření, že kolekce je naplněná.
+    backend: mcp-flexgrid-docs
+    parameters: {}
+
+  # ── mcp-flexgrid-runtime (Step 2 — not yet implemented) ───────────────────
+
+  - name: get_production_orders
+    description: >
+      Vrátí výrobní zakázky dle filtru. [PLÁNOVÁNO — Step 2]
+    backend: mcp-flexgrid-runtime
+    status: planned
+    parameters:
+      status:
+        type: string
+        required: false
+        enum: [Planned, Released, InProgress, Completed]
+      limit:
+        type: integer
+        required: false
+        default: 20
+
+  - name: get_oee
+    description: >
+      Vrátí OEE metriky (Availability, Performance, Quality) pro pracoviště. [PLÁNOVÁNO]
+    backend: mcp-flexgrid-runtime
+    status: planned
+    parameters:
+      work_center_id:
+        type: string
+        required: true
+      from:
+        type: string
+        required: true
+        description: "ISO date (např. 2026-01-01)"
+      to:
+        type: string
+        required: true

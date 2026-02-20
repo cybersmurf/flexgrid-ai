@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""
+mcp-flexgrid-docs — MCP server pro dokumentaci FlexGrid
+
+Vystavuje sémantické vyhledávání nad Chroma kolekcí `flexgrid_docs`,
+naplněnou skriptem tools/export-docs.py z hlavního FlexGrid repo.
+
+Konfigurace (env proměnné):
+    CHROMA_URL   — HTTP adresa Chroma serveru (např. http://localhost:8000)
+                   Pokud není nastaveno, použije lokální PersistentClient.
+    CHROMA_PATH  — Cesta pro lokální Chroma data (výchozí: .chroma)
+
+Spuštění:
+    python server.py                                  # stdio (Claude Desktop)
+    CHROMA_URL=http://localhost:8000 python server.py
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from typing import Optional
+
+import chromadb
+from mcp.server.fastmcp import FastMCP
+
+# ---------------------------------------------------------------------------
+# Konfigurace
+# ---------------------------------------------------------------------------
+
+CHROMA_URL = os.environ.get("CHROMA_URL")
+CHROMA_PATH = os.environ.get("CHROMA_PATH", ".chroma")
+COLLECTION_NAME = "flexgrid_docs"
+
+VALID_MODULES = {
+    "CORE", "HR", "ATTENDANCE", "ORDERS", "STATIONS",
+    "SCHEDULING", "INVENTORY", "REPORTING", "INSIGHT", "SCRIPTING", "IOT",
+}
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(message)s")
+log = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# MCP server
+# ---------------------------------------------------------------------------
+
+mcp = FastMCP(
+    name="flexgrid-docs",
+    instructions=(
+        "MCP server pro dokumentaci FlexGrid MES. "
+        "Umožňuje sémantické vyhledávání v docs (RAG přes Chroma). "
+        "Používej search_docs pro obecné dotazy, get_module_doc pro kompletní "
+        "dokumentaci konkrétního modulu a search_patterns pro architektonické vzory."
+    ),
+)
+
+# ---------------------------------------------------------------------------
+# Chroma klient (lazy singleton)
+# ---------------------------------------------------------------------------
+
+_collection = None
+
+
+def get_collection():
+    global _collection
+    if _collection is not None:
+        return _collection
+
+    if CHROMA_URL:
+        log.info("Připojuji se na Chroma HTTP server: %s", CHROMA_URL)
+        client = chromadb.HttpClient(host=CHROMA_URL)
+    else:
+        log.info("Používám lokální Chroma PersistentClient: %s", CHROMA_PATH)
+        client = chromadb.PersistentClient(path=CHROMA_PATH)
+
+    _collection = client.get_or_create_collection(COLLECTION_NAME)
+    return _collection
+
+
+# ---------------------------------------------------------------------------
+# Nástroje
+# ---------------------------------------------------------------------------
+
+@mcp.tool()
+def search_docs(
+    query: str,
+    module: Optional[str] = None,
+    top_k: int = 5,
+) -> str:
+    """
+    Hledá v dokumentaci FlexGrid MES pomocí sémantického vyhledávání (RAG).
+
+    Args:
+        query:  Co hledáš — popis problému, funkce, konceptu.
+        module: Nepovinný filtr modulu: Core | HR | Attendance | Orders |
+                Stations | Scheduling | Inventory | Reporting | Insight |
+                Scripting | IoT
+        top_k:  Počet výsledků (1–20, výchozí 5).
+    """
+    collection = get_collection()
+    top_k = max(1, min(top_k, 20))
+
+    where: dict | None = None
+    if module:
+        normalized = module.upper()
+        if normalized not in VALID_MODULES:
+            return (
+                f"Neznámý modul '{module}'. "
+                f"Platné hodnoty: {', '.join(sorted(VALID_MODULES))}"
+            )
+        where = {"module": normalized}
+
+    try:
+        results = collection.query(
+            query_texts=[query],
+            n_results=top_k,
+            where=where,
+            include=["documents", "metadatas", "distances"],
+        )
+    except Exception as e:
+        return f"Chyba při vyhledávání: {e}"
+
+    docs = results["documents"][0]
+    metas = results["metadatas"][0]
+    dists = results["distances"][0]
+
+    if not docs:
+        return "Nenalezeny žádné relevantní dokumenty."
+
+    lines: list[str] = []
+    for doc, meta, dist in zip(docs, metas, dists):
+        # Chroma cosine distance: 0 = identický, 2 = opačný; relevance 0–100 %
+        relevance = round(max(0.0, (1.0 - dist / 2.0)) * 100, 1)
+        lines.append(
+            f"### [{meta['module']}] {meta['section']}  "
+            f"_(relevance {relevance} %)_\n"
+        )
+        lines.append(f"*Zdroj: `{meta['path']}`*\n")
+        lines.append(doc)
+        lines.append("\n---\n")
+
+    return "\n".join(lines)
+
+
+@mcp.tool()
+def get_module_doc(module: str) -> str:
+    """
+    Vrátí kompletní dokumentaci pro konkrétní FlexGrid modul.
+
+    Args:
+        module: Název modulu — Core | HR | Attendance | Orders | Stations |
+                Scheduling | Inventory | Reporting | Insight | Scripting | IoT
+    """
+    collection = get_collection()
+    normalized = module.upper()
+
+    if normalized not in VALID_MODULES:
+        return (
+            f"Neznámý modul '{module}'. "
+            f"Platné hodnoty: {', '.join(sorted(VALID_MODULES))}"
+        )
+
+    try:
+        results = collection.get(
+            where={"module": normalized},
+            include=["documents", "metadatas"],
+        )
+    except Exception as e:
+        return f"Chyba při načítání dokumentace: {e}"
+
+    if not results["documents"]:
+        return (
+            f"Dokumentace pro modul '{module}' nenalezena v Chroma. "
+            "Spusť export-docs.py pro naplnění kolekce."
+        )
+
+    # Seřadit chunky podle sekce (abecedně — preamble začíná názvem modulu)
+    pairs = sorted(
+        zip(results["documents"], results["metadatas"]),
+        key=lambda p: p[1].get("section", ""),
+    )
+
+    lines: list[str] = [f"# Dokumentace modulu {normalized}\n\n"]
+    for doc, meta in pairs:
+        lines.append(doc)
+        lines.append("\n\n---\n\n")
+
+    return "".join(lines)
+
+
+@mcp.tool()
+def search_patterns(
+    query: str,
+    topic: Optional[str] = None,
+) -> str:
+    """
+    Hledá best practices, architektonické vzory a konvence ve FlexGrid.
+
+    Args:
+        query: Co hledáš (např. "plugin DbContext", "entity hooks", "testing").
+        topic: Nepovinný filtr tématu:
+               entity | api | testing | plugin | hooks | scripting | ui
+    """
+    collection = get_collection()
+
+    # Rozšíříme dotaz o klíčová slova pro lepší precision
+    augmented_query = f"best practices patterns architecture conventions {query}"
+    if topic:
+        augmented_query = f"{topic} {augmented_query}"
+
+    # Filtrujeme na typy dokumentů relevantní pro vzory
+    where = {"doc_type": {"$in": ["guide", "api", "context", "adr"]}}
+
+    try:
+        results = collection.query(
+            query_texts=[augmented_query],
+            n_results=5,
+            where=where,
+            include=["documents", "metadatas", "distances"],
+        )
+    except Exception as e:
+        return f"Chyba při vyhledávání vzorů: {e}"
+
+    docs = results["documents"][0]
+    metas = results["metadatas"][0]
+    dists = results["distances"][0]
+
+    if not docs:
+        return "Nenalezeny žádné relevantní vzory nebo best practices."
+
+    lines: list[str] = []
+    for doc, meta, dist in zip(docs, metas, dists):
+        relevance = round(max(0.0, (1.0 - dist / 2.0)) * 100, 1)
+        lines.append(
+            f"### [{meta['doc_type'].upper()}] {meta['section']}  "
+            f"_(relevance {relevance} %)_\n"
+        )
+        lines.append(f"*Zdroj: `{meta['path']}`*\n")
+        lines.append(doc)
+        lines.append("\n---\n")
+
+    return "\n".join(lines)
+
+
+@mcp.tool()
+def list_modules() -> str:
+    """
+    Vypíše dostupné FlexGrid moduly a počty dokumentačních chunků v Chroma.
+    Pomáhá zjistit, která dokumentace je dostupná.
+    """
+    collection = get_collection()
+
+    try:
+        all_metas = collection.get(include=["metadatas"])["metadatas"]
+    except Exception as e:
+        return f"Chyba při načítání metadat: {e}"
+
+    if not all_metas:
+        return (
+            "Kolekce je prázdná. Spusť export-docs.py pro naplnění:\n"
+            "  python tools/export-docs.py --dry-run"
+        )
+
+    counts: dict[str, int] = {}
+    for meta in all_metas:
+        module = meta.get("module", "UNKNOWN")
+        counts[module] = counts.get(module, 0) + 1
+
+    total = sum(counts.values())
+    lines = [f"## Dostupné moduly v Chroma ({total} chunků celkem)\n"]
+
+    for module, count in sorted(counts.items()):
+        bar = "█" * min(count // 2, 20)
+        lines.append(f"- **{module:<35}** {count:>3} chunků  {bar}")
+
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+
+if __name__ == "__main__":
+    mcp.run()
