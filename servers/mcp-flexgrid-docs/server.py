@@ -42,7 +42,7 @@ _DEFAULT_MODELS: dict[str, str] = {
     "anthropic": "claude-sonnet-4-6",
     "openai":    "gpt-4o",
     "gemini":    "gemini-2.0-flash",
-    "ollama":    "llama3.2",
+    "ollama":    "mistral:latest",
 }
 
 VALID_MODULES = {

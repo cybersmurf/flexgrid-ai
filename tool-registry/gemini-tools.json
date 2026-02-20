@@ -173,7 +173,7 @@
             },
             "model": {
               "type": "STRING",
-              "description": "Název modelu. Výchozí podle providera: claude-sonnet-4-6 / gpt-4o / gemini-2.0-flash / llama3.2."
+              "description": "Název modelu. Výchozí podle providera: claude-sonnet-4-6 / gpt-4o / gemini-2.0-flash / mistral:latest."
             }
           },
           "required": [
