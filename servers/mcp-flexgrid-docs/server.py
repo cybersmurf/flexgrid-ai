@@ -31,6 +31,7 @@ from mcp.server.fastmcp import FastMCP
 CHROMA_URL = os.environ.get("CHROMA_URL")
 CHROMA_PATH = os.environ.get("CHROMA_PATH", ".chroma")
 COLLECTION_NAME = "flexgrid_docs"
+API_COLLECTION_NAME = "flexgrid_api"
 
 VALID_MODULES = {
     "CORE", "HR", "ATTENDANCE", "ORDERS", "STATIONS",
@@ -58,23 +59,39 @@ mcp = FastMCP(
 # Chroma klient (lazy singleton)
 # ---------------------------------------------------------------------------
 
+_client = None
 _collection = None
+_api_collection = None
+
+
+def get_chroma_client():
+    global _client
+    if _client is not None:
+        return _client
+    if CHROMA_URL:
+        log.info("Připojuji se na Chroma HTTP server: %s", CHROMA_URL)
+        _client = chromadb.HttpClient(host=CHROMA_URL)
+    else:
+        log.info("Používám lokální Chroma PersistentClient: %s", CHROMA_PATH)
+        _client = chromadb.PersistentClient(path=CHROMA_PATH)
+    return _client
 
 
 def get_collection():
     global _collection
-    if _collection is not None:
-        return _collection
-
-    if CHROMA_URL:
-        log.info("Připojuji se na Chroma HTTP server: %s", CHROMA_URL)
-        client = chromadb.HttpClient(host=CHROMA_URL)
-    else:
-        log.info("Používám lokální Chroma PersistentClient: %s", CHROMA_PATH)
-        client = chromadb.PersistentClient(path=CHROMA_PATH)
-
-    _collection = client.get_or_create_collection(COLLECTION_NAME)
+    if _collection is None:
+        _collection = get_chroma_client().get_or_create_collection(COLLECTION_NAME)
     return _collection
+
+
+def get_api_collection():
+    global _api_collection
+    if _api_collection is None:
+        try:
+            _api_collection = get_chroma_client().get_collection(API_COLLECTION_NAME)
+        except Exception:
+            _api_collection = None
+    return _api_collection
 
 
 # ---------------------------------------------------------------------------
@@ -272,6 +289,70 @@ def list_modules() -> str:
     for module, count in sorted(counts.items()):
         bar = "█" * min(count // 2, 20)
         lines.append(f"- **{module:<35}** {count:>3} chunků  {bar}")
+
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Nástroj: prohledávání C# kódu
+# ---------------------------------------------------------------------------
+
+@mcp.tool()
+def search_code(
+    query: str,
+    code_type: Optional[str] = None,
+    top_k: int = 5,
+) -> str:
+    """
+    Hledá v C# zdrojovém kódu FlexGrid — entity, endpointy, DbContexty,
+    Public API interfaces.
+
+    Args:
+        query:     Co hledáš (např. "ProductionOrder properties", "Worker skills",
+                   "attendance endpoint", "IProductionPublicApiV1").
+        code_type: Volitelný filtr: entity | endpoints | dbcontext | public-api
+        top_k:     Počet výsledků (1–20, výchozí 5).
+    """
+    col = get_api_collection()
+    if col is None:
+        return (
+            "Kolekce `flexgrid_api` není dostupná. "
+            "Spusť: `python tools/export-api.py --chroma-path <path> --clear`"
+        )
+
+    top_k = max(1, min(top_k, 20))
+    where: dict | None = None
+    if code_type:
+        valid = {"entity", "endpoints", "dbcontext", "public-api"}
+        if code_type not in valid:
+            return f"Neplatný code_type '{code_type}'. Platné: {', '.join(sorted(valid))}"
+        where = {"type": code_type}
+
+    try:
+        results = col.query(
+            query_texts=[query],
+            n_results=top_k,
+            where=where,
+            include=["documents", "metadatas", "distances"],
+        )
+    except Exception as e:
+        return f"Chyba při vyhledávání: {e}"
+
+    docs = results["documents"][0]
+    metas = results["metadatas"][0]
+    dists = results["distances"][0]
+
+    if not docs:
+        return "Žádné výsledky nenalezeny v kódu."
+
+    lines: list[str] = []
+    for doc, meta, dist in zip(docs, metas, dists):
+        relevance = round(max(0.0, (1.0 - dist / 2.0)) * 100, 1)
+        label = f"[{meta.get('type','?').upper()}] {meta.get('name','?')}"
+        lines.append(f"### {label}  _(relevance {relevance} %)_\n")
+        lines.append(f"*`{meta.get('path','')}`*\n")
+        lines.append(doc)
+        lines.append("\n---\n")
 
     return "\n".join(lines)
 
