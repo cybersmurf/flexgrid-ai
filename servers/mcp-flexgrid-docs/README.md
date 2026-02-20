@@ -77,14 +77,16 @@ Vypíše dostupné moduly a počty chunků — ověření, že Chroma je naplně
 
 ## Claude Desktop konfigurace
 
+Lokální setup (PersistentClient — bez Docker):
+
 ```json
 {
   "mcpServers": {
     "flexgrid-docs": {
-      "command": "python",
-      "args": ["/abs/path/to/flexgrid-ai/servers/mcp-flexgrid-docs/server.py"],
+      "command": "/Users/petrsramek/Develop/FlexGrid/flexgrid-ai/servers/mcp-flexgrid-docs/.venv/bin/python",
+      "args": ["/Users/petrsramek/Develop/FlexGrid/flexgrid-ai/servers/mcp-flexgrid-docs/server.py"],
       "env": {
-        "CHROMA_URL": "http://localhost:8000"
+        "CHROMA_PATH": "/Users/petrsramek/Develop/FlexGrid/chroma-data"
       }
     }
   }
