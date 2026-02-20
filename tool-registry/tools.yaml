@@ -90,9 +90,10 @@ tools:
 
   - name: generate_module_doc
     description: >
-      Vygeneruje (nebo zaktualizuje) dokumentaci pro FlexGrid modul pomocí Claude API.
+      Vygeneruje (nebo zaktualizuje) dokumentaci pro FlexGrid modul pomocí LLM.
       Načte entity a endpointy z flexgrid_api, existující docs z flexgrid_docs
       a syntetizuje kompletní Markdown dokument. Volitelně uloží do souboru.
+      Podporuje Anthropic, OpenAI, Gemini i Ollama.
     backend: mcp-flexgrid-docs
     parameters:
       module:
@@ -105,6 +106,15 @@ tools:
         type: string
         required: false
         description: "Nepovinná cesta, kam uložit výsledný Markdown (např. /path/to/docs/modules/HR.md)."
+      provider:
+        type: string
+        required: false
+        description: "LLM provider (výchozí: env LLM_PROVIDER nebo 'anthropic')."
+        enum: [anthropic, openai, gemini, ollama]
+      model:
+        type: string
+        required: false
+        description: "Název modelu. Výchozí podle providera: claude-sonnet-4-6 / gpt-4o / gemini-2.0-flash / llama3.2."
 
   # ── mcp-flexgrid-runtime ──────────────────────────────────────────────────
 

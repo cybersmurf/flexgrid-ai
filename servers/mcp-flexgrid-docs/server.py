@@ -33,6 +33,18 @@ CHROMA_PATH = os.environ.get("CHROMA_PATH", ".chroma")
 COLLECTION_NAME = "flexgrid_docs"
 API_COLLECTION_NAME = "flexgrid_api"
 
+# LLM konfigurace pro generate_module_doc
+LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "anthropic")   # anthropic | openai | gemini | ollama
+LLM_MODEL = os.environ.get("LLM_MODEL", "")                  # prázdné = výchozí model pro daného providera
+OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
+
+_DEFAULT_MODELS: dict[str, str] = {
+    "anthropic": "claude-sonnet-4-6",
+    "openai":    "gpt-4o",
+    "gemini":    "gemini-2.0-flash",
+    "ollama":    "llama3.2",
+}
+
 VALID_MODULES = {
     "CORE", "HR", "ATTENDANCE", "ORDERS", "STATIONS",
     "SCHEDULING", "INVENTORY", "REPORTING", "INSIGHT", "SCRIPTING", "IOT",
@@ -358,6 +370,49 @@ def search_code(
 
 
 # ---------------------------------------------------------------------------
+# LLM helper — podporuje Anthropic, OpenAI, Gemini, Ollama
+# ---------------------------------------------------------------------------
+
+def _call_llm(system: str, user: str, provider: str, model: str) -> str:
+    """Zavolá LLM podle providera a vrátí textovou odpověď."""
+    if provider == "anthropic":
+        import anthropic as _ant
+        client = _ant.Anthropic()
+        resp = client.messages.create(
+            model=model,
+            max_tokens=4096,
+            system=system,
+            messages=[{"role": "user", "content": user}],
+        )
+        return resp.content[0].text
+
+    elif provider in ("openai", "gemini", "ollama"):
+        import openai as _oai
+        if provider == "ollama":
+            client = _oai.OpenAI(base_url=f"{OLLAMA_URL}/v1", api_key="ollama")
+        elif provider == "gemini":
+            api_key = os.environ.get("GEMINI_API_KEY", "")
+            client = _oai.OpenAI(
+                base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+                api_key=api_key,
+            )
+        else:  # openai
+            client = _oai.OpenAI()  # čte OPENAI_API_KEY z env
+        resp = client.chat.completions.create(
+            model=model,
+            max_tokens=4096,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+        )
+        return resp.choices[0].message.content or ""
+
+    else:
+        raise ValueError(f"Neznámý provider '{provider}'. Platné: anthropic, openai, gemini, ollama")
+
+
+# ---------------------------------------------------------------------------
 # Nástroj: generování dokumentace modulu pomocí LLM
 # ---------------------------------------------------------------------------
 
@@ -365,14 +420,16 @@ def search_code(
 def generate_module_doc(
     module: str,
     save_path: Optional[str] = None,
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
 ) -> str:
     """
-    Vygeneruje (nebo zaktualizuje) dokumentaci pro FlexGrid modul pomocí Claude API.
+    Vygeneruje (nebo zaktualizuje) dokumentaci pro FlexGrid modul pomocí LLM.
 
     Postup:
       1. Načte entity, endpointy a DbContext z kolekce flexgrid_api.
       2. Načte existující dokumentaci z kolekce flexgrid_docs.
-      3. Zavolá Claude API pro syntézu uceleného Markdown dokumentu.
+      3. Zavolá LLM pro syntézu uceleného Markdown dokumentu.
       4. Vrátí vygenerovaný Markdown (+ volitelně uloží do souboru).
 
     Args:
@@ -381,8 +438,14 @@ def generate_module_doc(
         save_path: Nepovinná cesta, kam uložit výsledný Markdown
                    (např. /path/to/docs/modules/HR.md).
                    Pokud není zadáno, dokument se jen vrátí.
+        provider:  LLM provider: anthropic | openai | gemini | ollama
+                   (výchozí: env LLM_PROVIDER nebo "anthropic")
+        model:     Název modelu (výchozí podle providera:
+                   anthropic→claude-sonnet-4-6, openai→gpt-4o,
+                   gemini→gemini-2.0-flash, ollama→llama3.2)
     """
-    import anthropic as _anthropic
+    _provider = (provider or LLM_PROVIDER).lower()
+    _model = model or LLM_MODEL or _DEFAULT_MODELS.get(_provider, "")
 
     normalized = module.upper()
     if normalized not in VALID_MODULES:
@@ -454,18 +517,12 @@ def generate_module_doc(
         "Oprav případné nesrovnalosti podle kódu."
     )
 
-    # ── 4. Volání Claude API ───────────────────────────────────────────────
+    # ── 4. Volání LLM ─────────────────────────────────────────────────────
+    log.info("generate_module_doc: provider=%s model=%s", _provider, _model)
     try:
-        client = _anthropic.Anthropic()
-        response = client.messages.create(
-            model="claude-sonnet-4-6",
-            max_tokens=4096,
-            messages=[{"role": "user", "content": user_prompt}],
-            system=system_prompt,
-        )
-        generated = response.content[0].text
+        generated = _call_llm(system_prompt, user_prompt, _provider, _model)
     except Exception as e:
-        return f"Chyba při volání Claude API: {e}"
+        return f"Chyba při volání LLM ({_provider}/{_model}): {e}"
 
     # ── 5. Volitelné uložení ───────────────────────────────────────────────
     if save_path:
