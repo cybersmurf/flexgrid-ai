@@ -67,36 +67,90 @@ tools:
     backend: mcp-flexgrid-docs
     parameters: {}
 
-  # ── mcp-flexgrid-runtime (Step 2 — not yet implemented) ───────────────────
+  # ── mcp-flexgrid-runtime ──────────────────────────────────────────────────
 
   - name: get_production_orders
     description: >
-      Vrátí výrobní zakázky dle filtru. [PLÁNOVÁNO — Step 2]
+      Vrátí výrobní zakázky z FlexGrid dle filtru stavu nebo urgentnosti.
     backend: mcp-flexgrid-runtime
-    status: planned
     parameters:
       status:
         type: string
         required: false
-        enum: [Planned, Released, InProgress, Completed]
+        enum: [Planned, Released, InProgress, Completed, Closed, Cancelled]
       limit:
         type: integer
         required: false
         default: 20
+      urgent_only:
+        type: boolean
+        required: false
+        default: false
+
+  - name: get_attendance_summary
+    description: >
+      Vrátí denní přehled docházky — přítomní/nepřítomní, odpracované hodiny,
+      míra přítomnosti.
+    backend: mcp-flexgrid-runtime
+    parameters:
+      target_date:
+        type: string
+        required: false
+        description: "ISO date YYYY-MM-DD (výchozí: dnes)"
+      work_center_id:
+        type: string
+        required: false
 
   - name: get_oee
     description: >
-      Vrátí OEE metriky (Availability, Performance, Quality) pro pracoviště. [PLÁNOVÁNO]
+      Vrátí OEE metriky. Bez work_center_id = aktuální snapshot všech pracovišť.
+      S work_center_id = trend za zvolené období.
     backend: mcp-flexgrid-runtime
-    status: planned
     parameters:
       work_center_id:
         type: string
-        required: true
-      from:
+        required: false
+      from_date:
         type: string
-        required: true
-        description: "ISO date (např. 2026-01-01)"
-      to:
+        required: false
+        description: "ISO date (výchozí: posledních 7 dní)"
+      to_date:
         type: string
-        required: true
+        required: false
+
+  - name: get_operation_queue
+    description: >
+      Vrátí frontu naplánovaných operací z plánovací tabule.
+    backend: mcp-flexgrid-runtime
+    parameters:
+      work_center_id:
+        type: string
+        required: false
+      from_date:
+        type: string
+        required: false
+      to_date:
+        type: string
+        required: false
+      limit:
+        type: integer
+        required: false
+        default: 30
+
+  - name: get_production_summary
+    description: >
+      Vrátí kompletní výrobní přehled za období (zakázky, OEE, prostoje, zmetky).
+    backend: mcp-flexgrid-runtime
+    parameters:
+      from_date:
+        type: string
+        required: false
+      to_date:
+        type: string
+        required: false
+
+  - name: check_api_connection
+    description: >
+      Ověří připojení k FlexGrid API. Diagnostický nástroj.
+    backend: mcp-flexgrid-runtime
+    parameters: {}
