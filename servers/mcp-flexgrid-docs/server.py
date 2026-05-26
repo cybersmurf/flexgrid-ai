@@ -442,7 +442,7 @@ def generate_module_doc(
                    (výchozí: env LLM_PROVIDER nebo "anthropic")
         model:     Název modelu (výchozí podle providera:
                    anthropic→claude-sonnet-4-6, openai→gpt-4o,
-                   gemini→gemini-2.0-flash, ollama→llama3.2)
+                   gemini→gemini-2.0-flash, ollama→mistral:latest)
     """
     _provider = (provider or LLM_PROVIDER).lower()
     _model = model or LLM_MODEL or _DEFAULT_MODELS.get(_provider, "")
@@ -466,7 +466,7 @@ def generate_module_doc(
                 include=["documents", "metadatas"],
             )
             for doc, meta in zip(code_results["documents"][0], code_results["metadatas"][0]):
-                label = f"[{meta.get('type','?').upper()}] {meta.get('name','?')} ({meta.get('path','')})"
+                label = f"[{meta.get('type','?').upper()}] {meta.get('name','?')} ({meta.get('path','')})" 
                 code_sections.append(f"```\n// {label}\n{doc}\n```")
         except Exception as e:
             log.warning("Chyba při načítání kódu pro %s: %s", normalized, e)

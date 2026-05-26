@@ -24,7 +24,7 @@ Kdykoli potřebuješ fakta o konkrétní části systému, použij dostupné MCP
 Každý business modul je izolovaný plugin s vlastním `DbContext`:
 
 | Plugin | DbContext | Namespace |
-|--------|-----------|-----------|
+|--------|-----------|----------|
 | Core | `FlexGridDbContext` | `FlexGrid.Data` |
 | Identity | `FlexGridIdentityDbContext` | `FlexGrid.Api.Identity` |
 | HR | `HumanResourcesDbContext` | `FlexGrid.Plugins.HumanResources.Data` |
@@ -43,11 +43,11 @@ reference na DbContext jiného pluginu).
 ### Tech stack
 
 - **Backend:** .NET 9, ASP.NET Core 9, C# 13, Minimal APIs
-- **UI:** Blazor Server, MudBlazor 7.14
+- **UI:** Blazor Server, MudBlazor 9.4.0
 - **ORM:** Entity Framework Core 9 (SQLite dev / PostgreSQL / SQL Server / MariaDB)
 - **Frontend (secondary):** React 18, TypeScript 5, Vite 5, MUI 5
 - **Testing:** xUnit, FluentAssertions, bUnit, Playwright (E2E), Pa11y (a11y)
-- **IoT:** MQTTnet 4.3
+- **IoT:** MQTTnet 4.3.5
 - **Caching:** StackExchange.Redis / in-memory
 - **Scripting:** Roslyn C# scripting engine
 

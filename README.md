@@ -71,6 +71,19 @@ CHROMA_URL=http://localhost:8000 python server.py
 | `get_module_doc` | Vrátí kompletní doc pro modul (Core, HR, Orders…) |
 | `search_patterns` | Hledá best practices a architektonické vzory |
 | `list_modules` | Vypíše dostupné moduly a počty chunků |
+| `search_code` | Prohledává C# zdrojový kód (entity, endpointy, DbContexty) |
+| `generate_module_doc` | Vygeneruje dokumentaci modulu přes LLM (Anthropic/OpenAI/Gemini/Ollama) |
+
+## Dostupné nástroje (mcp-flexgrid-runtime)
+
+| Nástroj | Popis |
+|---------|-------|
+| `get_production_orders` | Výrobní zakázky dle stavu nebo urgentnosti |
+| `get_attendance_summary` | Denní přehled docházky |
+| `get_oee` | OEE metriky — snapshot nebo trend |
+| `get_operation_queue` | Fronta naplánovaných operací |
+| `get_production_summary` | Souhrnný výrobní přehled za období |
+| `check_api_connection` | Ověří připojení k FlexGrid API |
 
 ## Závislosti
 

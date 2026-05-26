@@ -63,6 +63,43 @@ vědět, co je v systému dostupné. Volej maximálně jednou za session.
 
 ---
 
+### `search_code(query, code_type?, top_k?)`
+
+**Kdy použít:** Dotaz přímo na C# kód — entity, endpointy, DbContexty nebo
+Public API interfaces. Hodí se, když znáš název třídy, metody nebo rozhraní,
+ale chceš vidět implementaci nebo vlastnosti.
+
+**Správné použití:**
+- `search_code("ProductionOrder properties")` — co jsou na entitě
+- `search_code("attendance endpoint", code_type="endpoints")` — konkrétní endpoint
+- `search_code("IHumanResourcesPublicApiV1", code_type="public-api")` — interface
+
+**Typy kódu (code_type):** `entity` | `endpoints` | `dbcontext` | `public-api`
+
+**Poznámka:** Vyžaduje naplněnou kolekci `flexgrid_api` (skript `tools/export-api.py`).
+
+---
+
+### `generate_module_doc(module, save_path?, provider?, model?)`
+
+**Kdy použít:** Chceš vygenerovat nebo aktualizovat Markdown dokumentaci
+pro konkrétní modul. Načte kód z `flexgrid_api` a existující docs
+z `flexgrid_docs` a zavolá LLM pro syntézu.
+
+**Příklady:**
+- `generate_module_doc("HR")` — vygeneruje dokumentaci modulu HR
+- `generate_module_doc("Orders", save_path="/path/to/docs/modules/Orders.md")` — vygeneruje a uloží
+
+**Platné moduly:** `Core` | `HR` | `Attendance` | `Orders` | `Stations` |
+`Scheduling` | `Inventory` | `Reporting` | `Insight` | `Scripting` | `IoT`
+
+**Providery:** `anthropic` (výchozí) | `openai` | `gemini` | `ollama`
+
+**Poznámka:** Volá LLM (dle `LLM_PROVIDER`/`LLM_MODEL` v env). Výchozí modely:
+`claude-sonnet-4-6` / `gpt-4o` / `gemini-2.0-flash` / `mistral:latest`.
+
+---
+
 ## Pravidla pro volání nástrojů
 
 1. **Volej před odpovědí**, ne po. Nejprve zjisti fakta, pak formuluj odpověď.
@@ -71,6 +108,7 @@ vědět, co je v systému dostupné. Volej maximálně jednou za session.
    - Design session nového modulu → `get_module_doc` + `search_patterns("entity conventions")`
    - Debug session → `search_docs(error_message)` + `search_docs(stack_trace_class)`
    - API dotaz → `search_docs(endpoint_name, top_k=8)`
+   - Potřebuješ vidět C# kód entity → `search_code("NázevEntity", code_type="entity")`
 
 3. **Nerepetuj:** Pokud jsi modul načetl přes `get_module_doc`, nevolej
    `search_docs` se stejným tématem — pracuj s tím, co máš.
